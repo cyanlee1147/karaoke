@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>自己唱 K 歌錄音室</title>
+<meta name="claude:search" content="A karaoke recorder in Traditional Chinese. A person picks a Chinese, English, Japanese or French song, sings along to synthesised backing music with highlighted subtitles, and gets an MP3 and a subtitled MP4 of voice plus music. It also takes imported backing tracks and lyrics in any language. Red theatre-curtain stage beside a pink songbook; KTV, sing-along, voice recorder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="瀏覽器裡的 K 歌錄音室：選歌、看字幕唱，唱完自動存成 MP3 和有字幕的 MP4。">
+<meta name="theme-color" content="#b3122a">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--red:#b3122a;--deep:#4a0614;--pink:#ffdcd8;--paper:#fff3f0;--mint:#8ff0d4;--ink:#33040e;--big:"Dela Gothic One","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--red);color:#fff;font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;min-height:44px;border-radius:8px;padding:8px 16px;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+h1,h2{font-weight:900;line-height:1.1;margin:0}h1{font-family:var(--big);font-weight:400}
+.paper{background:var(--paper);color:var(--ink)}.paper :focus-visible{outline-color:var(--red)}
+.main{background:var(--mint);color:#06372b}.dark{background:var(--deep);color:#fff}.line{background:transparent;box-shadow:inset 0 0 0 2px currentColor}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#app{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,370px);min-height:100vh}
+#room{padding:18px clamp(16px,2.5vw,36px) 32px}
+#top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:12px}
+h1{font-size:clamp(24px,3vw,34px)}
+#now{margin:0;font-weight:500}
+#stage{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:var(--deep)}
+#stage.tall{aspect-ratio:9/16;width:auto;max-width:100%;height:min(72vh,760px);margin:auto}
+#go{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+#go .main{flex:2 1 200px;font-size:19px;min-height:56px}#go button{flex:1 1 110px}
+#msg{margin:0 0 12px;padding:10px 14px;background:var(--deep);border-radius:8px}
+#bar{height:8px;border-radius:4px;background:#ffffff30;margin-top:8px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--mint)}
+.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 20px}
+.knobs label{display:block;font-size:14px;font-weight:500}
+.knobs output{float:right;font-variant-numeric:tabular-nums}
+input[type=range]{display:block;width:100%;height:32px;margin:0;accent-color:var(--mint)}
+.paper input[type=range]{accent-color:var(--red)}
+select,input[type=text],textarea{display:block;width:100%;min-height:44px;padding:8px 10px;border:2px solid #33040e55;border-radius:8px;background:#fff;color:var(--ink);font-size:16px}
+.ticks{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px}.ticks label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint);flex:none}
+#done{padding:16px;border-radius:10px;margin-bottom:16px}#done h2{font-size:22px;margin-bottom:10px}
+audio,video{width:100%;display:block}video{border-radius:8px;max-height:60vh;background:#000}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style>
+<div id="app">
+<main id="room">
+  <div id="top"><h1>自己唱</h1><p id="now"></p></div>
+  <canvas id="stage" aria-label="舞台與字幕"></canvas>
+  <div id="go">
+    <button id="rec" class="main">開始唱</button>
+    <button id="tap" class="dark" hidden>下一句字幕</button>
+    <button id="listen" class="line">試聽伴奏</button>
+    <button id="cancel" class="line" hidden>不存，重來</button>
+  </div>
+  <div id="msg" role="status"><span id="say">戴上耳機再唱，錄出來最乾淨。按「結束並存檔」就會自動存好人聲加配樂。</span><div id="bar" hidden><i></i></div></div>
+  <section id="done" class="paper" hidden>
+    <h2>剛剛唱的這首</h2>
+    <div id="players"></div>
+    <div class="row" id="saves"></div>
+    <p style="margin:14px 0 8px">人聲太小聲或沒對上拍子？調一調再重新混音，不用重唱。</p>
+    <div class="knobs">
+      <label>人聲音量 <output></output><input type="range" id="vVoice" min="0" max="200" value="100" data-u="%"></label>
+      <label>配樂音量 <output></output><input type="range" id="vBack" min="0" max="150" value="75" data-u="%"></label>
+      <label>回音 <output></output><input type="range" id="vEcho" min="0" max="100" value="30" data-u="%"></label>
+      <label>人聲提前或延後 <output></output><input type="range" id="vLag" min="-400" max="400" step="10" value="0" data-u=" 毫秒"></label>
+    </div>
+    <div class="row"><button id="remix" class="dark">重新混音並存檔</button></div>
+  </section>
+  <div class="knobs" id="set">
+    <label>升降 Key <output></output><input type="range" id="sKey" min="-6" max="6" value="0" data-u=""></label>
+    <label>速度 <output></output><input type="range" id="sTempo" min="70" max="130" step="5" value="100" data-u="%"></label>
+    <label>伴奏音量 <output></output><input type="range" id="sBack" min="0" max="100" value="75" data-u="%"></label>
+    <label>導唱旋律 <output></output><input type="range" id="sGuide" min="0" max="100" value="35" data-u="%"></label>
+    <label>存成 <select id="sFmt"><option value="both">MP3 和 MP4</option><option value="mp3">只要 MP3</option><option value="mp4">只要 MP4</option></select></label>
+    <label>影片方向 <select id="sDir"><option value="wide">橫式 16:9</option><option value="tall">直式 9:16</option></select></label>
+  </div>
+  <div class="ticks">
+    <label><input type="checkbox" id="sSub" checked>顯示讀音</label>
+    <label><input type="checkbox" id="sZh" checked>顯示中文翻譯</label>
+    <label><input type="checkbox" id="sAec">我沒戴耳機（幫我消除喇叭回音）</label>
+  </div>
+</main>
+
+<style>
+#book{background:var(--pink);color:var(--ink);padding:18px 16px 32px}
+#book h2{font-size:24px;margin-bottom:12px}#book :focus-visible{outline-color:var(--red)}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#tabs button{padding:6px 12px;background:var(--paper)}#tabs button[aria-pressed=true]{background:var(--red);color:#fff}
+#list{list-style:none;margin:0;padding:0}#list li{display:flex;border-top:2px solid #33040e22}
+#list .pick{flex:1;display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 8px;text-align:start;background:none;border-radius:0;padding:10px 6px;font-weight:400}
+#list .pick b{font-size:17px}#list .pick i{font-style:normal;font-variant-numeric:tabular-nums;color:#8d1024;grid-row:span 2;padding-top:2px}#list small{font-size:13px}
+#list [aria-current=true]{background:var(--paper)}
+#list .x,#takes .x{background:none;padding:8px;font-size:14px;font-weight:500}
+#addBtn{width:100%;margin-top:12px}
+#add{padding:14px;border-radius:10px;margin-top:12px}#add label{display:block;font-size:14px;font-weight:500;margin-bottom:10px}
+#add p{font-size:14px;margin:0 0 10px}
+#takes article{border-top:2px solid #33040e22;padding:10px 0}#takes p{margin:0 0 6px}
+</style>
+<aside id="book">
+  <h2>歌本</h2>
+  <input type="text" id="find" placeholder="找歌名或編號" aria-label="找歌名或編號">
+  <div id="tabs"></div>
+  <ul id="list"></ul>
+  <button id="addBtn" class="dark" aria-expanded="false">加入我自己的歌</button>
+  <form id="add" class="paper" hidden>
+    <label>歌名<input type="text" id="aTitle" required maxlength="60"></label>
+    <label>語言（可以自己打新的）<input type="text" id="aLang" list="langs" placeholder="例如：韓文、台語、泰文" maxlength="12" required><datalist id="langs"></datalist></label>
+    <label>配樂檔（MP3、M4A、WAV）<input type="file" id="aFile" accept="audio/*,video/mp4" style="display:block;width:100%;min-height:44px;padding-top:8px"></label>
+    <label>沒有配樂檔就用這個風格<select id="aStyle"></select></label>
+    <label>歌詞字幕<textarea id="aLrc" rows="6" placeholder="[00:12.50]第一句歌詞&#10;[00:16.00]第二句歌詞"></textarea></label>
+    <p>貼 LRC 會照時間自動換字幕。只貼純文字也行，唱的時候按空白鍵或「下一句字幕」換行，影片會記住你按的時間。</p>
+    <button class="dark">存進歌本</button>
+  </form>
+  <h2 style="margin-top:28px">我的錄音</h2>
+  <div id="takes"></div>
+</aside>
+</div>
+
+<script src="lib/lamejs.iife.js"></script>
+<script src="lib/mp4-muxer.js"></script>
+<script>
+/* ===== 歌曲資料 =====
+ 加新語言：在 SONGS 加一首，lang 寫新的語言名稱，分頁會自動出現。
+ n = 音符，用簡譜：1..7，' 高八度，, 低八度，:拍數（預設 1 拍），0 休止，~ 接上一個字（轉音）
+ t = 歌詞，一字（或用 - 分開的音節）配一個音。sub 讀音，zh 中文翻譯，ch 每小節和弦級數 */
+const A1="5 3:.5 ~5:.5 1':2 6 1' 5:2 5 1:.5 ~2:.5 3 2:.5 ~1:.5 2:4",A2="5 3:.5 ~5:.5 1':1.5 7:.5 6 1' 5:2 5 2:.5 ~3:.5 4:1.5 7,:.5 1:4";
+const SB=[["長亭外 古道邊 芳草碧連天",A1],["晚風拂柳笛聲殘 夕陽山外山",A2],["天之涯 地之角 知交半零落","6 1' 1':2 7 6:.5 ~7:.5 1':2 6:.5 ~7:.5 1':.5 ~6:.5 6:.5 ~5:.5 3:.5 ~1:.5 2:4"],["一壺濁酒盡餘歡 今宵別夢寒",A2]].map(([t,n])=>({t,n}));
+const J1="5, 3 2 1 5,:3 5,:.5 5,:.5 5, 3 2 1 6,:4",JB="3 3 3:2 3 3 3:2 3 5 1:1.5 2:.5 3:4",JO="4 4 4:1.5 4:.5 4 3 3 3:.5 3:.5 ";
+const L2="6 5:1.5 3:.5 3 1 2:1.5 1:.5 2 3 1:1.5 6,:.5 6, 5, 1:3";
+const AG=[ "5, 1:2 3:.5 ~1:.5 3:2 2 1:2 6, 5,:2","5, 1:2 3:.5 ~1:.5 3:2 2 5:5","3 5:2 3:.5 ~1:.5 3:2 2 1:2 6, 5,:2","5, 1:2 3:.5 ~1:.5 3:2 2 1:5"];
+const SK=[["さくら さくら","6 6 7:2 6 6 7:2","sakura sakura","櫻花啊 櫻花啊"],["やよいのそらは","6 7 1' 7 6 7:.5 ~6:.5 4:2","彌生 yayoi no sora wa","三月的天空"],["みわたすかぎり","3 1 3 4 3 3:.5 ~1:.5 7,:2","miwatasu kagiri","放眼望去 無邊無際"],["かすみかくもか","6 7 1' 7 6 7:.5 ~6:.5 4:2","kasumi ka kumo ka","是霞霧 還是雲朵"],["においぞいずる","3 1 3 4 3 3:.5 ~1:.5 7,:2","nioi zo izuru","花香陣陣飄來"],["いざや いざや","6 6 7:2 6 6 7:2","izaya izaya","來吧 來吧"],["みにゆかん","3 4 7:.5 ~6:.5 4 3:4","mi ni yukan","一起去看花"]].map(([t,n,sub,zh])=>({t,n,sub:sub.replace("彌生 ",""),zh}));
+const HK="5 3:.5 4:.5 5 6 5 3:.5 4:.5 5 1' 6 5 3:1.5 1:.5 2:4",HK2="5 6:.5 5:.5 3 5 1' 2':.5 1':.5 6 1' 5 3' 2':1.5 5:.5 1':4";
+const SONGS=[
+{id:"10101",lang:"中文",title:"送別",by:"李叔同 詞，1915",bpm:76,beats:4,key:62,style:"ballad",ch:"1 4/1 1 5 1 4/1 5 1 4 5/1 4 5 1 4/1 5 1",lines:[...SB,...SB]},
+{id:"10102",lang:"中文",title:"靜夜思",by:"李白 詩，原創譜曲",bpm:72,beats:4,key:60,style:"ballad",ch:"1 6 4 5 6 4 5 1 4 6 1 5 4 5 5 1",lines:[
+{t:"床前明月光",n:"3 5 6:1.5 5:.5 3:3 0"},{t:"疑是地上霜",n:"1 3 5:1.5 3:.5 2:3 0"},{t:"舉頭望明月",n:"3 5 6:1.5 1':.5 6:3 0"},{t:"低頭思故鄉",n:"5 3 2:1.5 3:.5 1:3 0"},
+{t:"床前明月光",n:"6 1' 2':1.5 1':.5 6:3 0"},{t:"疑是地上霜",n:"5 6 1':1.5 6:.5 5:3 0"},{t:"舉頭望明月",n:"6 1' 2':1.5 3':.5 2':3 0"},{t:"低頭思故鄉",n:"2' 6 5:1.5 6:.5 1':3 0"}]},
+{id:"10103",lang:"中文",title:"楓橋夜泊",by:"張繼 詩，原創譜曲",bpm:80,beats:4,key:58,style:"koto",end:6,ch:"6 1 4 1 4 6 5 6",lines:[...Array(2)].flatMap(()=>[
+{t:"月落烏啼霜滿天",n:"6, 1 2 3 5 3 3:2"},{t:"江楓漁火對愁眠",n:"3 5 6 5 3 2 3:2"},{t:"姑蘇城外寒山寺",n:"6 6 1' 6 5 3 6:2"},{t:"夜半鐘聲到客船",n:"5 6 5 3 2 1 6,:2"}])},
+{id:"20101",lang:"英文",title:"Jingle Bells",by:"J. L. Pierpont，1857",bpm:168,beats:4,key:65,style:"bells",ch:"1 1 1 4 4 5 5 1 1 1 1 4 4 5 5 1 1 1 1 1 4 1 5 5 1 1 1 1 4 1 5 1",lines:[
+{t:"Dash-ing through the snow in a one-horse o-pen sleigh",n:J1,zh:"踏雪飛馳 坐著單馬雪橇"},{t:"O'er the fields we go laugh-ing all the way",n:"6, 4 3 2 7,:4 5 5 4 2 3:4",zh:"越過原野 一路歡笑"},
+{t:"Bells on bob-tail ring mak-ing spi-rits bright What",n:"5, 3 2 1 5,:4 5, 3 2 1 6,:3 6,",zh:"馬尾鈴聲響 心情跟著亮"},{t:"fun it is to ride and sing a sleigh-ing song to-night",n:"6, 4 3 2 5 5 5 5 6 5 4 2 1:4",zh:"今晚乘雪橇唱歌 多麼快樂"},
+{t:"Jin-gle bells jin-gle bells jin-gle all the way",n:JB,zh:"叮叮噹 叮叮噹 鈴兒一路響"},{t:"Oh what fun it is to ride in a one-horse o-pen sleigh Hey",n:JO+"3 2 2 3 2:2 5:2",zh:"坐著單馬雪橇 真是好玩"},
+{t:"Jin-gle bells jin-gle bells jin-gle all the way",n:JB,zh:"叮叮噹 叮叮噹 鈴兒一路響"},{t:"Oh what fun it is to ride in a one-horse o-pen sleigh",n:JO+"5 5 4 2 1:4",zh:"坐著單馬雪橇 真是好玩"}]},
+{id:"20102",lang:"英文",title:"Auld Lang Syne",by:"Robert Burns，1788，跨年必唱",bpm:88,beats:4,key:65,style:"ballad",pick:1,ch:"1 5 1 4 1 5 4/5 1",lines:[
+{t:"Should auld ac-quaint-ance be for-got and ne-ver brought to mind",n:"5, 1:1.5 1:.5 1 3 2:1.5 1:.5 2 3 1:1.5 1:.5 3 5 6:3",zh:"舊日故友 怎能遺忘 不放在心上"},
+{t:"Should auld ac-quaint-ance be for-got and days of auld lang syne",n:L2,zh:"舊日故友 怎能遺忘 還有往日時光"},
+{t:"For auld lang syne my dear for auld lang syne",n:"6 5:1.5 ~3:.5 3 ~1 2:1.5 1:.5 2 6 5:1.5 ~3:.5 3 ~5 6:3",zh:"為了往日時光 親愛的朋友"},
+{t:"We'll take a cup o' kind-ness yet for auld lang syne",n:"1' 5:1.5 3:.5 3 1 2:1.5 1:.5 2 3 1:1.5 ~6,:.5 6, ~5, 1:3",zh:"讓我們舉杯 敬往日時光"}]},
+{id:"20103",lang:"英文",title:"Amazing Grace",by:"John Newton，1779",bpm:84,beats:3,key:67,style:"waltz",pick:1,ch:"1 1 4 1 1 1 5 5 1 1 4 1 1 5 1 1",lines:[
+{t:"A-maz-ing grace how sweet the sound",n:AG[0],zh:"奇異恩典 何等甘甜"},{t:"That saved a wretch like me",n:AG[1],zh:"拯救了像我這樣的人"},{t:"I once was lost but now am found",n:AG[2],zh:"我曾迷失 如今被尋回"},{t:"Was blind but now I see",n:AG[3],zh:"曾經盲目 如今得以看見"},
+{t:"'Twas grace that taught my heart to fear",n:AG[0].replace("~1","~1"),zh:"恩典使我心生敬畏"},{t:"And grace my fears re-lieved",n:AG[1],zh:"恩典也撫平我的恐懼"},{t:"How pre-cious did that grace ap-pear",n:AG[2],zh:"那恩典顯得何等寶貴"},{t:"The hour I first be-lieved",n:AG[3],zh:"在我初信的那一刻"}]},
+{id:"30101",lang:"日文",title:"さくらさくら",by:"日本古謠",bpm:76,beats:4,key:62,style:"koto",end:6,ch:"6 6 6 4 6 3 6 4 6 3 6 6 4 3",lines:[...SK,...SK]},
+{id:"30102",lang:"日文",title:"蛍の光",by:"稻垣千穎 詞，1881",bpm:84,beats:4,key:65,style:"ballad",pick:1,ch:"1 5 1 4 1 5 4/5 1",lines:[
+{t:"ほたるのひかり まどのゆき",n:"5, 1:2 1 3 2:1.5 1:.5 2 3 1:2 3 5 6:3",sub:"hotaru no hikari mado no yuki",zh:"螢火之光 窗前之雪"},
+{t:"ふみよむつきひ かさねつつ",n:"6 5:1.5 ~3:.5 3 1 2:1.5 1:.5 2 3 1:1.5 ~6,:.5 6, 5, 1:3",sub:"fumi yomu tsukihi kasanetsutsu",zh:"伴我讀書 日月累積"},
+{t:"いつしかとしも すぎのとを",n:"6 5:1.5 ~3:.5 3 1 2:1.5 1:.5 2 6 5:1.5 ~3:.5 3 5 6:3",sub:"itsushika toshi mo sugi no to o",zh:"不知不覺 歲月已過"},
+{t:"あけてぞけさは わかれゆく",n:"1' 5:1.5 ~3:.5 3 1 2:1.5 1:.5 2 3 1:1.5 ~6,:.5 6, 5, 1:3",sub:"akete zo kesa wa wakareyuku",zh:"推開門扉 今朝就要離別"}]},
+{id:"30103",lang:"日文",title:"春が来た",by:"高野辰之 詞，岡野貞一 曲，1910",bpm:112,beats:4,key:60,style:"pop",ch:"1 1 1 5 1 4 1/5 1",lines:[["はるがきた はるがきた どこにきた","haru ga kita haru ga kita doko ni kita","春天來了 春天來了 來到哪裡",HK],["やまにきた さとにきた のにもきた","yama ni kita sato ni kita no ni mo kita","來到山上 來到村裡 也來到原野",HK2],["はながさく はながさく どこにさく","hana ga saku hana ga saku doko ni saku","花開了 花開了 開在哪裡",HK],["やまにさく さとにさく のにもさく","yama ni saku sato ni saku no ni mo saku","開在山上 開在村裡 也開在原野",HK2]].map(([t,sub,zh,n])=>({t,sub,zh,n}))},
+{id:"40101",lang:"法文",title:"Au clair de la lune",by:"法國民謠",bpm:104,beats:4,key:65,style:"ballad",ch:"1 1/5 1/5 1 1 1/5 1/5 1 2 6 5 5 1 1/5 1/5 1",lines:[["Au clair de la lu-ne mon a-mi Pier-rot","在月光下 我的朋友皮耶侯"],["Prê-te-moi ta plu-me pour é-crire un mot","借我你的筆 讓我寫幾個字"],["Ma chan-delle est mor-te je n'ai plus de feu","我的蠟燭熄了 已經沒有火"],["Ou-vre-moi ta por-te pour l'a-mour de Dieu","看在上帝份上 請為我開門"]].map(([t,zh],i)=>({t,zh,n:i==2?"2 2 2 2 6,:2 6,:2 2 1 7, 6, 5,:4":"1 1 1 2 3:2 2:2 1 3 2 2 1:4"}))},
+{id:"90101",lang:"自由唱",title:"抒情慢歌",by:"沒有歌詞，想唱什麼就唱",bpm:70,beats:4,key:60,style:"ballad",free:1,ch:"1 5 6 4 1 5 4 5"},
+{id:"90102",lang:"自由唱",title:"城市流行",by:"沒有歌詞，想唱什麼就唱",bpm:106,beats:4,key:62,style:"pop",free:1,ch:"4 5 3 6 4 5 1 1"},
+{id:"90103",lang:"自由唱",title:"深夜 Lo-fi",by:"沒有歌詞，想唱什麼就唱",bpm:78,beats:4,key:58,style:"lofi",free:1,ch:"2 5 1 6"}];
+</script>
+<script>
+/* ===== 編曲與合成：直接算出伴奏與導唱兩條音軌 ===== */
+const SR=44100,OFF=[0,2,4,5,7,9,11],hz=m=>440*2**((m-69)/12);
+const deg=(d,k)=>{const o=Math.floor((d-1)/7);return k+OFF[(d-1)%7]+12*o};
+function parseNotes(str){return str.trim().split(/\s+/).map(x=>{const m=x.match(/^(~?)([0-7])([',]*)(?::([\d.]+))?$/);let o=0;for(const c of m[3])o+=c=="'"?12:-12;return{slur:!!m[1],d:+m[2],o,b:m[4]?+m[4]:1}})}
+const CJK=/[\u3040-\u30ff\u3400-\u9fff]/;
+function syllables(t){const out=[];for(const w of t.split(/\s+/)){if(CJK.test(w)){for(const c of w)out.push(c);out[out.length-1]+=" "}else{const p=w.split("-");p[p.length-1]+=" ";out.push(...p)}}return out}
+function compile(s,o){ // 樂譜換算成秒
+  const sp=60/(s.bpm*o.tempo/100),key=s.key+o.key,ch=s.ch.split(" "),intro=2,pick=s.pick||0,notes=[],lines=[];let b=intro*s.beats-pick;
+  for(const L of s.free?[]:s.lines){const syl=syllables(L.t),cur=[];let i=-1;
+    for(const n of parseNotes(L.n)){const st=b*sp,e=(b+n.b)*sp;b+=n.b;if(!n.d)continue;
+      if(!n.slur){i++;cur.push({x:syl[i]??"",s:st,e})}else cur[i].e=e;
+      notes.push({s:st,e,m:key+OFF[n.d-1]+n.o})}
+    if(i+1!=syl.length)console.warn("字數不合",s.title,L.t,i+1,syl.length);
+    lines.push({s:cur[0].s,e:cur[cur.length-1].e,syl:cur,sub:L.sub,zh:L.zh})}
+  const body=s.free?Math.ceil(240/(sp*s.beats)):Math.ceil((b-intro*s.beats)/s.beats-.01);
+  const end=s.end||1,bars=[String(end),end==6?"3":"5"];for(let i=0;i<body;i++)bars.push(ch[i%ch.length]);bars.push(String(end));
+  return{bars,notes,lines,sp,key,dur:(bars.length*s.beats)*sp+1.5,free:s.free}}
+
+const cache=new Map();
+function voice(type,m,len){const k=type+m+"|"+len.toFixed(2);if(cache.has(k))return cache.get(k);
+  const f=m?hz(m):0,N=Math.floor(len*SR),a=new Float32Array(N),W=2*Math.PI/SR;
+  if(type=="pluck"){const P=Math.max(2,Math.round(SR/f)),q=new Float32Array(P);let l=0;for(let i=0;i<P;i++){l=l*.45+(Math.random()*2-1)*.55;q[i]=l}
+    for(let i=0;i<N;i++){const j=i%P,v=q[j];q[j]=.4985*(v+q[(j+1)%P]);a[i]=v*Math.min(1,(N-i)/2000)*.9}}
+  else if(type=="kick"){let p=0;for(let i=0;i<N;i++){const t=i/SR;p+=W*(48+110*Math.exp(-t*32));a[i]=Math.sin(p)*Math.exp(-t*9)}}
+  else if(type=="snare"){let l=0;for(let i=0;i<N;i++){const t=i/SR,r=Math.random()*2-1;l+=(r-l)*.55;a[i]=(l*.7*Math.exp(-t*17)+Math.sin(W*190*i)*.4*Math.exp(-t*28))}}
+  else if(type=="hat"){let l=0;for(let i=0;i<N;i++){const r=Math.random()*2-1;a[i]=(r-l)*.4*Math.exp(-i/SR*55);l=r}}
+  else if(type=="sleigh"){for(let i=0;i<N;i++){const t=i/SR;a[i]=(Math.sin(W*4170*i)+Math.sin(W*5230*i)+Math.sin(W*6890*i))*.16*Math.exp(-t*16)*Math.min(1,i/120)}}
+  else{const P={ep:[1,.42,.16,.1,.03,.05],bass:[1,.45,.12],pad:[1,.4,.24,.13,.07],lead:[1,.22,.1,.03]}[type];
+    for(let h=0;h<P.length;h++){const w=W*f*(h+1);if(f*(h+1)>15000)break;
+      for(let i=0;i<N;i++){const t=i/SR;let g;
+        if(type=="ep")g=Math.exp(-t*(1.3+h*1.5))*Math.min(1,i/90);
+        else if(type=="bass")g=Math.exp(-t*(1.1+h))*Math.min(1,i/200);
+        else if(type=="pad")g=Math.min(1,t/.3)*.5;else g=Math.min(1,t/.04);
+        const ph=type=="lead"?w*i+.05*(h+1)*Math.sin(W*5.2*i)*Math.min(1,t*2):w*i;
+        a[i]+=P[h]*g*(type=="pad"?Math.sin(ph*1.0018)+Math.sin(ph*.9982):Math.sin(ph))}}
+    const R=Math.min(N,type=="pad"?SR*.35:SR*.06);for(let i=0;i<R;i++)a[N-1-i]*=i/R}
+  cache.set(k,a);return a}
+function arrange(s,T){cache.clear();const N=Math.ceil(T.dur*SR),L=new Float32Array(N),R=new Float32Array(N),G=new Float32Array(N),{sp}=T,B=s.beats;
+  const put=(type,m,t,len,g,pan=0)=>{const a=voice(type,m,len);let o=Math.floor(t*SR);const l=g*(1-Math.max(0,pan)),r=g*(1+Math.min(0,pan)),n=Math.min(a.length,N-o);for(let i=0;i<n;i++){L[o+i]+=a[i]*l;R[o+i]+=a[i]*r}};
+  T.bars.forEach((c,bi)=>{const last=bi==T.bars.length-1,parts=c.split("/"),t0=bi*B*sp,seg=B/parts.length;
+    parts.forEach((d,pi)=>{d=+d;const t=t0+pi*seg*sp,st=s.style;
+      let tri=[0,2,4].map(i=>{let m=deg(d+i,T.key);while(m>70)m-=12;while(m<57)m+=12;return m}).sort((a,b)=>a-b);
+      const sev=deg(d+6,T.key);let bass=deg(d,T.key);while(bass>50)bass-=12;while(bass<38)bass+=12;
+      if(last){tri.forEach((m,i)=>put(st=="koto"?"pluck":"ep",m,t+i*.05,3,.2));put("bass",bass,t,3,.3);return}
+      if(st!="bells")tri.forEach((m,i)=>put("pad",m,t,seg*sp+.3,st=="koto"?.035:.05,(i-1)*.5));
+      const at=(b,type,m,len,g,p)=>put(type,m,t+b*sp,len,g,p);
+      if(st=="ballad"||st=="koto"){const pat=[0,1,2,3,2,1,2,1],u=[tri[0],tri[1],tri[2],tri[0]+12];
+        for(let i=0;i<seg*2;i++)at(i/2,st=="koto"?"pluck":"ep",u[pat[i%8]],1.8,st=="koto"?.3:.17,(i%3-1)*.35);
+        at(0,"bass",bass,1.8*sp,.3);if(seg>2)at(2,"bass",bass+(bass<43?7:-5),1.6*sp,.22);
+        if(bi>5&&st=="ballad")for(let i=0;i<seg;i++){at(i,"hat",0,.1,.06,.3);if(i%4==0)at(i,"kick",0,.4,.28);if(i%4==2)at(i,"snare",0,.3,.1)}}
+      else if(st=="waltz"){at(0,"bass",bass,2.6*sp,.32);for(const b of[1,2])tri.forEach((m,i)=>at(b,"ep",m,1.3,.1,(i-1)*.4));at(0,"ep",tri[0]+12,1.8,.12);at(1.5,"ep",tri[1]+12,1.2,.07)}
+      else if(st=="lofi"){[0,1.5,2.66].forEach((b,j)=>{if(b<seg)[...tri,sev>74?sev-12:sev].forEach((m,i)=>at(b,"ep",m,1.6,j?.07:.11,(i-1.5)*.3))});at(0,"bass",bass,1.4*sp,.34);if(seg>2)at(2.66,"bass",bass,.9*sp,.25);
+        for(let i=0;i<seg;i++){at(i,"hat",0,.1,.09,.3);at(i+.6,"hat",0,.1,.05,-.3);at(i,i%2?"snare":"kick",0,.35,i%2?.16:.38)}}
+      else{for(let i=0;i<seg*2;i++){at(i/2,"hat",0,.1,i%2?.09:.06,.3);at(i/2,"bass",bass+(i%4==3?12:0),.5*sp,.24);if(i%2)tri.forEach((m,j)=>at(i/2,"ep",m+(st=="bells"?0:0),.6,.085,(j-1)*.5))}
+        for(let i=0;i<seg;i++){at(i,i%2?"snare":"kick",0,.35,i%2?.2:.42);if(st=="bells")at(i,"sleigh",0,.3,.3,-.2),at(i+.5,"sleigh",0,.3,.16,.2)}}
+    })});
+  for(const n of T.notes){const a=voice("lead",n.m,Math.max(.08,n.e-n.s-.02)),o=Math.floor(n.s*SR);for(let i=0;i<a.length&&o+i<N;i++)G[o+i]+=a[i]*.32}
+  cache.clear();let p=0;for(let i=0;i<N;i++)p=Math.max(p,Math.abs(L[i]),Math.abs(R[i]));const k=.75/(p||1);for(let i=0;i<N;i++){L[i]*=k;R[i]*=k}
+  const buf=(...c)=>{const b=new AudioBuffer({numberOfChannels:c.length,length:N,sampleRate:SR});c.forEach((x,i)=>b.copyToChannel(x,i));return b};
+  return{back:buf(L,R),guide:T.notes.length?buf(G):null}}
+let room;function impulse(ctx){if(!room){room=new AudioBuffer({numberOfChannels:2,length:SR*1.6,sampleRate:SR});for(let c=0;c<2;c++){const d=room.getChannelData(c);let l=0;for(let i=0;i<d.length;i++){l+=((Math.random()*2-1)-l)*.5;d[i]=i<700?0:l*(1-i/d.length)**3.2}}}const n=ctx.createConvolver();n.buffer=room;return n}
+
+/* ===== 字幕：LRC 或純文字 ===== */
+function parseLrc(txt){const timed=[],plain=[];for(const raw of txt.split(/\r?\n/)){const st=[...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)],x=raw.replace(/\[[^\]]*\]/g,"").trim();if(!x)continue;
+    if(st.length)for(const m of st)timed.push({s:+m[1]*60+parseFloat(m[2].replace(":",".")),x});else plain.push(x)}
+  if(timed.length){timed.sort((a,b)=>a.s-b.s);return timed.map((l,i)=>{const n=timed[i+1]?.s??l.s+6;return{s:l.s,e:Math.min(n,l.s+Math.max(2,l.x.length*.5)),x:l.x}})}
+  return plain.map(x=>({s:1/0,e:1/0,x}))}
+
+/* ===== 舞台：螢幕和影片用同一個畫法 ===== */
+const FONT='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif',SANS='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+let sceneC,sceneK="";
+function scene(W,H){if(sceneK==W+"x"+H)return sceneC;sceneK=W+"x"+H;sceneC=document.createElement("canvas");sceneC.width=W;sceneC.height=H;const g=sceneC.getContext("2d"),U=Math.min(W,H)/720;
+  const fy=H*.7;let q=g.createLinearGradient(0,0,0,fy);q.addColorStop(0,"#5c0a1a");q.addColorStop(1,"#8f1226");g.fillStyle=q;g.fillRect(0,0,W,H);
+  const n=Math.round(W/(74*U)),w=W/n;for(let i=0;i<n;i++){const x=i*w;q=g.createLinearGradient(x,0,x+w,0);q.addColorStop(0,"#3a061288");q.addColorStop(.45,"#e0304a66");q.addColorStop(1,"#3a061299");g.fillStyle=q;g.beginPath();g.moveTo(x,0);g.lineTo(x+w,0);g.quadraticCurveTo(x+w*1.12,fy*.5,x+w,fy);g.quadraticCurveTo(x+w/2,fy+12*U,x,fy);g.quadraticCurveTo(x+w*.12,fy*.5,x,0);g.fill()}
+  q=g.createLinearGradient(0,fy,0,H);q.addColorStop(0,"#6b1a1c");q.addColorStop(1,"#2a040c");g.fillStyle=q;g.fillRect(0,fy,W,H-fy);
+  q=g.createLinearGradient(0,0,0,fy);q.addColorStop(0,"#ffe9d855");q.addColorStop(1,"#ffe9d81c");g.fillStyle=q;g.beginPath();g.moveTo(W*.5-30*U,0);g.lineTo(W*.5+30*U,0);g.lineTo(W*.5+250*U,fy+16*U);g.lineTo(W*.5-250*U,fy+16*U);g.fill();
+  g.fillStyle="#ffe0cf40";g.beginPath();g.ellipse(W/2,fy+16*U,250*U,30*U,0,0,7);g.fill();
+  const s=7,sw=W/s,sh=60*U;for(let i=0;i<s;i++){const x=i*sw;g.fillStyle="#2a040c66";g.beginPath();g.ellipse(x+sw/2,9*U,sw/2,sh,0,0,Math.PI);g.fill();q=g.createLinearGradient(x,0,x+sw,0);q.addColorStop(0,"#8a0f22");q.addColorStop(.5,"#d42540");q.addColorStop(1,"#7a0b1c");g.fillStyle=q;g.beginPath();g.ellipse(x+sw/2,0,sw/2,sh,0,0,Math.PI);g.fill();g.strokeStyle="#ffd1c4";g.lineWidth=4*U;g.beginPath();g.ellipse(x+sw/2,0,sw/2-3*U,sh-5*U,0,.05,Math.PI-.05);g.stroke()}
+  const mx=W/2,my=fy-170*U;g.fillStyle="#1d0208";g.beginPath();g.ellipse(mx,fy+18*U,54*U,10*U,0,0,7);g.fill();g.fillRect(mx-4*U,my+60*U,8*U,fy-my-44*U);
+  g.save();g.translate(mx,my);g.fillStyle="#c9c2c4";g.beginPath();g.roundRect(-36*U,-56*U,72*U,112*U,36*U);g.fill();g.fillStyle="#7d7377";g.beginPath();g.roundRect(6*U,-56*U,30*U,112*U,[0,36*U,36*U,0]);g.fill();g.fillStyle="#2b1a1f";for(let i=-3;i<=3;i++)if(i)g.fillRect(-26*U,i*13*U-2*U,52*U,5*U);g.fillStyle="#f3ecec";g.fillRect(-38*U,-5*U,76*U,10*U);g.fillStyle="#1d0208";g.fillRect(-18*U,56*U,36*U,14*U);g.restore();return sceneC}
+function fit(g,x,size,max,font,wt="900"){g.font=`${wt} ${size}px ${font}`;const w=g.measureText(x).width;if(w>max){size*=max/w;g.font=`${wt} ${size}px ${font}`}return Math.min(w,max)}
+function chunks(syl,k){if(k<2)return[syl];const tot=syl.reduce((a,s)=>a+s.x.length,0);let c=0;for(let i=0;i<syl.length;i++){c+=syl[i].x.length;if(c>=tot/2&&/ $/.test(syl[i].x)&&i<syl.length-1)return[syl.slice(0,i+1),syl.slice(i+1)]}const h=Math.ceil(syl.length/2);return[syl.slice(0,h),syl.slice(h)]}
+function lyric(g,L,cx,y,size,max,t,tall,dim){ // 逐字變色
+  const syl=L.syl||[...L.x].map((x,i,a)=>({x,s:L.s+(L.e-L.s)*i/a.length,e:L.s+(L.e-L.s)*(i+1)/a.length}));
+  const full=syl.map(s=>s.x).join("").trim();g.font=`900 ${size}px ${FONT}`;const rows=chunks(syl,tall&&g.measureText(full).width>max*1.15?2:1);
+  g.textAlign="left";g.lineJoin="round";
+  rows.forEach((r,ri)=>{const x=r.map(s=>s.x).join("").trimEnd(),w=fit(g,x,size,max,FONT),x0=cx-w/2,yy=y+ri*size*1.25;let pw=0,acc="";
+    for(const s of r){const a=g.measureText(acc).width;acc+=s.x;const b=Math.min(w,g.measureText(acc).width);if(t>=s.e)pw=b;else if(t>s.s){pw=a+(b-a)*(t-s.s)/(s.e-s.s);break}else break}
+    g.globalAlpha=dim?.72:1;g.strokeStyle="#2a040c";g.lineWidth=size*.17;g.strokeText(x,x0,yy);g.fillStyle="#fff";g.fillText(x,x0,yy);
+    if(pw>0){g.save();g.beginPath();g.rect(x0-size,yy-size*1.2,pw+size,size*1.7);g.clip();g.strokeStyle="#06372b";g.strokeText(x,x0,yy);g.fillStyle="#8ff0d4";g.fillText(x,x0,yy);g.restore()}
+    g.globalAlpha=1});return(rows.length-1)*size*1.25}
+function draw(g,W,H,t,T,o){const U=Math.min(W,H)/720,tall=H>W,mx=W*.93;g.drawImage(scene(W,H),0,0);
+  const lv=o.level||0;if(lv>.01){g.strokeStyle="#8ff0d4";for(let i=1;i<4;i++){g.globalAlpha=Math.min(1,lv*2)*(1-i*.24);g.lineWidth=(7-i)*U;for(const d of[0,Math.PI]){g.beginPath();g.arc(W/2,H*.7-170*U,(50+i*24+lv*30)*U,d-.6,d+.6);g.stroke()}}g.globalAlpha=1}
+  // 音高軌
+  if(T.notes?.length){const ms=T.notes.map(n=>n.m),lo=Math.min(...ms)-2,hi=Math.max(...ms)+2,y0=(tall?150:84)*U,h=(tall?230:130)*U,x=s=>W*.28+(s-t)*W*.13,y=m=>y0+h-(m-lo)/(hi-lo)*h;
+    g.fillStyle="#2a040c99";g.fillRect(0,y0-10*U,W,h+20*U);
+    for(const n of T.notes){const a=x(n.s),b=x(n.e);if(b<0||a>W)continue;g.fillStyle=n.e<t?"#ffb9ae":"#fff";g.beginPath();g.roundRect(a,y(n.m)-6*U,Math.max(6*U,b-a-3*U),12*U,6*U);g.fill()}
+    g.fillStyle="#8ff0d4";for(const p of T.trace||[]){if(p.t>t||x(p.t)<0)continue;let m=p.m;while(m>hi)m-=12;while(m<lo)m+=12;if(m>hi)continue;g.beginPath();g.arc(x(p.t),y(m),5*U,0,7);g.fill()}
+    g.fillStyle="#8ff0d4";g.fillRect(W*.28-1.5*U,y0-10*U,3*U,h+20*U)}
+  // 字幕
+  const Ls=T.lines||[];g.textBaseline="alphabetic";const first=Ls[0]?.s??1/0,show=Ls.length&&(first==1/0||t>first-6);let i=Ls.findIndex(l=>t<l.e+.25);if(i<0)i=Ls.length;
+  if(Ls.some(l=>l.s==1/0)){i=-1;Ls.forEach((l,k)=>{if(l.s<=t)i=k});if(i<0)i=0}
+  const cur=Ls[i];if(!show||!cur&&Ls.length){if(t<4||!Ls.length||!cur&&t>0&&0){g.textAlign="center";const tw=(tall?64:70)*U;fit(g,T.title,tw,mx,FONT);g.lineJoin="round";g.lineWidth=12*U;g.strokeStyle="#2a040c";g.strokeText(T.title,W/2,H*.84);g.fillStyle="#fff";g.fillText(T.title,W/2,H*.84);fit(g,T.by||"",26*U,mx,SANS,"500");g.fillText(T.by||"",W/2,H*.84+46*U)}}
+  else if(cur){let y=(tall?H*.72:H*.735);const sz=(tall?56:62)*U;const wait=cur.s-t;
+    if(wait>0&&wait<3.2&&(i==0||cur.s-Ls[i-1].e>2.5)){g.fillStyle="#8ff0d4";for(let k=0;k<Math.ceil(wait);k++){g.beginPath();g.arc(W/2+(k-1)*30*U,y-sz*1.35,8*U,0,7);g.fill()}}
+    y+=lyric(g,cur,W/2,y,sz,mx,t,tall);g.textAlign="center";g.lineJoin="round";g.strokeStyle="#2a040c";g.lineWidth=6*U;
+    for(const[k,c]of[["sub","#ffd1c4"],["zh","#fff"]])if(o[k]&&cur[k]){y+=38*U;fit(g,cur[k],27*U,mx,SANS,"700");g.strokeText(cur[k],W/2,y);g.fillStyle=c;g.fillText(cur[k],W/2,y)}
+    const nx=Ls[i+1];if(nx)lyric(g,nx,W/2,y+(tall?74:58)*U,sz*.62,mx,-1,false,true)}
+  g.fillStyle="#ffffff30";g.fillRect(0,H-8*U,W,8*U);if(!T.free||o.end){g.fillStyle="#8ff0d4";g.fillRect(0,H-8*U,W*Math.max(0,Math.min(1,t/(o.end||T.dur))),8*U)}
+  if(o.rec){g.fillStyle="#fff";g.textAlign="right";g.font=`700 ${24*U}px ${SANS}`;g.fillText("錄音中 "+clock(t),W-20*U,H-24*U);g.fillStyle="#ff4d5e";g.beginPath();g.arc(W-190*U,H-32*U,8*U,0,7);g.fill()}}
+const clock=t=>{t=Math.max(0,t|0);return(t/60|0)+":"+String(t%60).padStart(2,"0")};
+function pitchOf(a,rate){let r=0;for(const v of a)r+=v*v;if(Math.sqrt(r/a.length)<.012)return 0;const n=1024,lo=rate/900|0,hi=Math.min(a.length-n,rate/75|0);let best=0,bl=0,prev=0;const c=new Float32Array(hi+2);
+  let e0=0;for(let i=0;i<n;i+=2)e0+=a[i]*a[i];for(let l=lo;l<=hi;l++){let s=0,e=0;for(let i=0;i<n;i+=2){s+=a[i]*a[i+l];e+=a[i+l]*a[i+l]}c[l]=s/Math.sqrt(e0*e+1e-9);best=Math.max(best,c[l])}
+  if(best<.8)return 0;for(let l=lo+1;l<hi;l++)if(c[l]>best*.93&&c[l]>=c[l-1]&&c[l]>=c[l+1]){bl=l;break}return bl?69+12*Math.log2(rate/bl/440):0}
+</script>
+<script>
+/* ===== 混音與輸出 ===== */
+const nap=()=>new Promise(r=>{const c=new MessageChannel;c.port1.onmessage=()=>{c.port1.close();r()};c.port2.postMessage(0)});
+async function mix(k,v){ // k=這次錄音，v=混音設定
+  const len=Math.max(1,Math.ceil((k.end+.8)*SR)),c=new OfflineAudioContext(2,len,SR),out=c.createDynamicsCompressor();out.threshold.value=-4;out.ratio.value=16;out.attack.value=.002;out.release.value=.12;
+  const fade=c.createGain();fade.gain.setValueAtTime(1,Math.max(0,k.end-.1));fade.gain.linearRampToValueAtTime(0,k.end+.75);out.connect(fade).connect(c.destination);
+  const play=(b,g)=>{if(!b||!g)return;const s=c.createBufferSource(),n=c.createGain();s.buffer=b;n.gain.value=g;s.connect(n).connect(out);s.start(0)};play(k.back,v.back);play(k.guide,k.guideVol*v.back);
+  if(k.voice){const d=k.voice.getChannelData(0);let p=0;for(let i=0;i<d.length;i+=3)p=Math.max(p,Math.abs(d[i]));const s=c.createBufferSource(),hp=c.createBiquadFilter(),cp=c.createDynamicsCompressor(),g=c.createGain(),w=c.createGain();s.buffer=k.voice;hp.type="highpass";hp.frequency.value=90;cp.threshold.value=-22;cp.ratio.value=3;
+    const pre=c.createGain();pre.gain.value=Math.min(8,.75/(p||1));g.gain.value=v.voice;w.gain.value=v.echo*1.1;s.connect(pre).connect(hp).connect(cp).connect(g).connect(out);const r=impulse(c);g.connect(r).connect(w).connect(out);
+    const at=k.voiceAt+v.lag;at>=0?s.start(at):s.start(0,-at)}
+  return c.startRendering()}
+async function toMp3(b,tick){const e=new lamejs.Mp3Encoder(2,SR,192),L=b.getChannelData(0),R=b.getChannelData(1),n=1152,o=[],i16=(x,a)=>{const y=new Int16Array(Math.min(n,x.length-a));for(let i=0;i<y.length;i++)y[i]=Math.max(-1,Math.min(1,x[a+i]))*32767;return y};
+  for(let i=0,j=0;i<L.length;i+=n,j++){const x=e.encodeBuffer(i16(L,i),i16(R,i));if(x.length)o.push(new Uint8Array(x));if(j%60==0){tick(i/L.length);await nap()}}
+  const f=e.flush();if(f.length)o.push(new Uint8Array(f));return new Blob(o,{type:"audio/mpeg"})}
+async function toMp4(b,k,o,tick){
+  if(!self.VideoEncoder||!self.AudioEncoder)throw Error("nomp4");
+  const[W,H]=o.tall?[720,1280]:[1280,720],fps=24,vc={codec:"avc1.42001f",width:W,height:H,bitrate:2.5e6,framerate:fps};
+  if(!(await VideoEncoder.isConfigSupported(vc)).supported)throw Error("nomp4");
+  let ac={codec:"mp4a.40.2",sampleRate:SR,numberOfChannels:2,bitrate:192e3},kind="aac",au=b;
+  if(!(await AudioEncoder.isConfigSupported(ac)).supported){kind="opus";ac={codec:"opus",sampleRate:48000,numberOfChannels:2,bitrate:160e3};if(!(await AudioEncoder.isConfigSupported(ac)).supported)throw Error("nomp4");
+    const c=new OfflineAudioContext(2,Math.ceil(b.duration*48000),48000),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();au=await c.startRendering()}
+  const m=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget,video:{codec:"avc",width:W,height:H},audio:{codec:kind,numberOfChannels:2,sampleRate:ac.sampleRate},fastStart:"in-memory"});let bad;
+  const ve=new VideoEncoder({output:(c,x)=>m.addVideoChunk(c,x),error:e=>bad=e}),ae=new AudioEncoder({output:(c,x)=>m.addAudioChunk(c,x),error:e=>bad=e});ve.configure(vc);ae.configure(ac);
+  const step=ac.sampleRate/2;for(let i=0;i<au.length;i+=step){const n=Math.min(step,au.length-i),d=new Float32Array(n*2);d.set(au.getChannelData(0).subarray(i,i+n));d.set(au.getChannelData(1).subarray(i,i+n),n);const a=new AudioData({format:"f32-planar",sampleRate:ac.sampleRate,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/ac.sampleRate*1e6),data:d});ae.encode(a);a.close()}
+  const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d"),N=Math.ceil(b.duration*fps);
+  for(let i=0;i<N;i++){const t=i/fps;draw(g,W,H,t,k,{...o,end:b.duration,level:k.env[Math.floor(t*20)]||0});const f=new VideoFrame(c,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(f,{keyFrame:i%(fps*2)==0});f.close();if(bad)throw bad;while(ve.encodeQueueSize>8)await new Promise(r=>setTimeout(r,4));if(i%6==0){tick(i/N);await nap()}}
+  await ve.flush();await ae.flush();if(bad)throw bad;m.finalize();return new Blob([m.target.buffer],{type:"video/mp4"})}
+
+/* ===== 本機儲存 ===== */
+const store=(()=>{let p;const open=()=>p??=new Promise((r,j)=>{const q=indexedDB.open("zijichang",1);q.onupgradeneeded=()=>{q.result.createObjectStore("songs",{keyPath:"id"});q.result.createObjectStore("takes",{keyPath:"id"})};q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+  const run=async(n,mode,f)=>{const d=await open();return new Promise((r,j)=>{const t=d.transaction(n,mode),q=f(t.objectStore(n));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>j(t.error)})};
+  return{all:n=>run(n,"readonly",s=>s.getAll()),put:(n,v)=>run(n,"readwrite",s=>s.put(v)),del:(n,k)=>run(n,"readwrite",s=>s.delete(k))}})();
+const ls={get(k){try{return localStorage.getItem("zjc-"+k)}catch{return null}},set(k,v){try{localStorage.setItem("zjc-"+k,v)}catch{}}};
+</script>
+<script>
+/* ===== 介面 ===== */
+{
+const $=i=>document.getElementById(i),say=(x,p)=>{$("say").textContent=x;$("bar").hidden=p==null;if(p!=null)$("bar").firstChild.style.width=p*100+"%"};
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let mine=[],takes=[],tab="全部",song,T,state="idle",ctx,live,take,urls=[],saver=null;
+const inClaude=!!self.claude?.use;if(inClaude)claude.use("downloads").then(d=>saver=d).catch(()=>{});
+const keep=["sTempo","sBack","sGuide","sFmt","sDir","sSub","sZh","sAec","vVoice","vBack","vEcho","vLag"];
+for(const k of keep){const e=$(k),v=ls.get(k);if(v!=null)e.type=="checkbox"?e.checked=v=="1":e.value=v;e.addEventListener("change",()=>ls.set(k,e.type=="checkbox"?+e.checked:e.value))}
+const outs=()=>document.querySelectorAll("input[type=range]").forEach(e=>e.parentNode.querySelector("output").textContent=(+e.value>0&&/Key|Lag/.test(e.id)?"+":"")+e.value+e.dataset.u);outs();
+const val=i=>+$(i).value,opts=()=>({sub:$("sSub").checked,zh:$("sZh").checked,tall:$("sDir").value=="tall"});
+
+/* 歌本 */
+const all=()=>[...SONGS,...mine];
+function book(){const langs=[...new Set(all().map(s=>s.lang))];if(tab!="全部"&&!langs.includes(tab))tab="全部";
+  $("tabs").replaceChildren(...["全部",...langs].map(l=>{const b=el("button",{type:"button",textContent:l,onclick(){tab=l;book()}});b.setAttribute("aria-pressed",l==tab);return b}));
+  $("langs").replaceChildren(...[...new Set([...langs.filter(l=>l!="自由唱"),"台語","韓文","粵語","西班牙文"])].map(l=>el("option",{value:l})));
+  const q=$("find").value.trim().toLowerCase(),r=all().filter(s=>(tab=="全部"||s.lang==tab)&&(s.title+s.id+s.by).toLowerCase().includes(q));
+  $("list").replaceChildren(...r.map(s=>{const b=el("button",{className:"pick",onclick(){choose(s);if(innerWidth<860)scrollTo({top:0})}},el("i",{textContent:s.id}),el("b",{textContent:s.title}),el("small",{textContent:s.lang+"，"+s.by}));b.setAttribute("aria-current",s==song);
+    const li=el("li",{},b);if(s.mine)li.append(sure("刪除",async()=>{await store.del("songs",s.id).catch(()=>{});mine=mine.filter(x=>x!=s);if(song==s)choose(SONGS[0]);book()}));return li}));
+  if(!r.length)$("list").append(el("li",{style:"padding:12px 6px",textContent:"歌本裡沒有這首，可以用下面的「加入我自己的歌」。"}))}
+function sure(x,f){let on=0;return el("button",{type:"button",className:"x",textContent:x,onclick(e){if(on)return f();on=1;e.target.textContent="確定"+x+"？";setTimeout(()=>{on=0;e.target.textContent=x},3000)}})}
+$("find").oninput=book;
+function build(){if(!song)return;const o={key:val("sKey"),tempo:val("sTempo")};
+  if(song.lrc!=null){const base=song.audio?null:SONGS.find(s=>s.id==song.style);T=base?compile(base,o):{notes:[],dur:song.len||180};T.free=!!base;T.lines=parseLrc(song.lrc)}else T=compile(song,o);
+  T.title=song.title;T.by=song.by;T.trace=[]}
+function choose(s){if(state!="idle")return;song=s;$("sKey").value=0;outs();$("sKey").disabled=$("sTempo").disabled=!!s.audio;build();$("sGuide").disabled=!T.notes.length;$("now").textContent=s.id+"　"+s.title;ls.set("song",s.id);book();paint(0);glyphs().then(()=>state=="idle"&&paint(0))}
+const glyphs=()=>{const x=[T.title,T.by,"錄音中0123456789:",...T.lines.map(l=>(l.x||l.syl.map(s=>s.x).join(""))+(l.sub||"")+(l.zh||""))].join("");return Promise.race([Promise.all(["500","700","900"].map(w=>document.fonts.load(w+' 40px "Noto Sans TC"',x))),new Promise(r=>setTimeout(r,5000))]).catch(()=>{})};
+$("sKey").addEventListener("input",()=>{build();paint(0)});$("sTempo").addEventListener("input",()=>{build();paint(0)});
+document.addEventListener("input",e=>{if(e.target.type=="range")outs()});
+for(const k of["sSub","sZh","sDir"])$(k).addEventListener("change",()=>{size();if(state=="idle")paint(0)});
+
+/* 加歌 */
+$("aStyle").append(...SONGS.filter(s=>s.free).map(s=>el("option",{value:s.id,textContent:s.title})));
+$("addBtn").onclick=()=>{$("add").hidden=!$("add").hidden;$("addBtn").setAttribute("aria-expanded",!$("add").hidden)};
+for(const k of["aTitle","aLang","aLrc"]){$(k).value=ls.get(k)||"";$(k).addEventListener("input",()=>ls.set(k,$(k).value))}
+$("add").onsubmit=async e=>{e.preventDefault();const f=$("aFile").files[0],used=mine.map(s=>+s.id);const s={id:String(Math.max(80100,...used)+1),mine:1,lang:$("aLang").value.trim(),title:$("aTitle").value.trim(),by:f?"我的配樂":"我的歌詞",lrc:$("aLrc").value,style:$("aStyle").value};
+  if(f){try{say("正在讀取配樂檔");s.audio=f.slice(0,f.size,f.type);s.len=(await decode(f)).duration}catch{say("這個檔案讀不出聲音，請換成 MP3、M4A 或 WAV。");return}}
+  try{await store.put("songs",s);say("已存進歌本："+s.title)}catch{say("已加入歌本，但這個瀏覽器不能長期保存，重新整理後要再加一次。")}
+  mine.push(s);tab=s.lang;for(const k of["aTitle","aLang","aLrc"]){$(k).value="";ls.set(k,"")}$("aFile").value="";$("add").hidden=true;$("addBtn").setAttribute("aria-expanded",false);book();choose(s)};
+async function decode(blob){return new OfflineAudioContext(2,1,SR).decodeAudioData(await blob.arrayBuffer())}
+
+/* 舞台 */
+const cv=$("stage"),g=cv.getContext("2d");
+function size(){const tall=$("sDir").value=="tall";cv.classList.toggle("tall",tall);const r=Math.min(1280,Math.max(640,Math.round(cv.clientWidth*(devicePixelRatio||1))));cv.width=tall?720:r;cv.height=tall?1280:Math.round(r*9/16);if(T&&state=="idle")paint(0)}
+const paint=(t,x={})=>T&&draw(g,cv.width,cv.height,t,T,{...opts(),...x});
+const ro=new ResizeObserver(()=>{if(Math.abs(cv.width-Math.min(1280,Math.max(640,Math.round(cv.clientWidth*(devicePixelRatio||1)))))>2&&$("sDir").value!="tall")size()});ro.observe(cv);
+
+/* 麥克風 */
+async function mic(){const aec=$("sAec").checked;if(!navigator.mediaDevices)throw new DOMException("no mediaDevices","NotSupportedError");const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:aec,noiseSuppression:aec,autoGainControl:false}});
+  const src=ctx.createMediaStreamSource(st),an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);const m={st,src,an,parts:[],at:null,on:false};let node;const mute=ctx.createGain();mute.gain.value=0;
+  const got=(a,time)=>{if(!m.on)return;m.at??=time;m.parts.push(a)};
+  try{const u=URL.createObjectURL(new Blob([`registerProcessor("cap",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0;this.t=0}process(i){const x=i[0][0];if(!this.n)this.t=currentTime;if(x)this.b.set(x,this.n);else this.b.fill(0,this.n,this.n+128);this.n+=128;if(this.n>=2048){this.port.postMessage([this.b.slice(),this.t]);this.n=0}return true}})`],{type:"text/javascript"}));
+    await ctx.audioWorklet.addModule(u);node=new AudioWorkletNode(ctx,"cap");node.port.onmessage=e=>got(e.data[0],e.data[1])}
+  catch{node=ctx.createScriptProcessor(2048,1,1);node.onaudioprocess=e=>got(e.inputBuffer.getChannelData(0).slice(),e.playbackTime-2*2048/ctx.sampleRate)}
+  src.connect(node);node.connect(mute).connect(ctx.destination);m.stop=()=>{st.getTracks().forEach(t=>t.stop());src.disconnect();node.disconnect()};return m}
+
+/* 麥克風打不開時，說清楚是哪一種原因 */
+async function micHelp(e){console.warn("mic",e.name,e.message);const code="（"+e.name+"）",win=/Windows/.test(navigator.userAgent),sys=win?"到 Windows「設定 → 隱私權與安全性 → 麥克風」，把「麥克風存取」和「讓傳統型應用程式存取您的麥克風」都打開":"到電腦的「系統設定 → 隱私權與安全性 → 麥克風」，把這個瀏覽器打開";
+  if(inClaude)return"麥克風還沒開。剛按過允許的話，再按一次「開始唱」。還是不行，請用 Chrome 開這個頁面，或改用 HTML 檔。"+code;
+  if(self!==top||/Claude|Electron/.test(navigator.userAgent))return"這裡是預覽畫面，不能用麥克風。請先下載「自己唱.html」，再到「下載」資料夾對它按右鍵，選「開啟檔案」用 Chrome 或 Edge 打開。"+code;
+  if(!navigator.mediaDevices)return"這個瀏覽器不讓網頁用麥克風。請改用電腦版 Chrome 或 Edge 打開這個檔案。"+code;
+  if(e.name=="NotFoundError")return"找不到麥克風。請接上麥克風或耳機麥克風，再按一次。"+code;
+  if(e.name=="NotReadableError"||e.name=="AbortError")return"麥克風打不開，可能正被 LINE、Teams、Zoom 等程式占用。關掉它們再按一次；還是不行，"+sys+"。"+code;
+  if(/system/i.test(e.message))return"是電腦擋住了麥克風。請"+sys+"，然後重開瀏覽器。"+code;
+  if(/Android|iPhone|iPad/.test(navigator.userAgent))return"手機還沒允許麥克風。"+(/Android/.test(navigator.userAgent)?"點網址列左邊的圖示 →「權限」→ 麥克風選「允許」；還是不行，到手機設定 → 應用程式 → Chrome → 權限，打開麥克風。":"點網址列的頁面選單 →「網站設定」→ 麥克風選「允許」；還是不行，到 iPhone 設定 → App → Safari → 麥克風。如果是從 LINE 或 IG 點進來的，請改用 Safari 開。")+"然後重新整理。"+code;
+  let st="";try{st=(await navigator.permissions.query({name:"microphone"})).state}catch{}
+  if(/dismiss/i.test(e.message)||st=="prompt")return"還沒允許麥克風。再按一次「開始唱」，左上角跳出詢問時選「允許」。"+code;
+  return"瀏覽器封鎖了麥克風。點網址列最左邊的圖示，把「麥克風」打開（沒看到就點「網站設定」，麥克風選「允許」），然後按 F5 重新整理。"+code}
+
+/* 唱歌和存檔時不讓手機螢幕熄滅 */
+let lock;const awake=async on=>{try{if(on)lock=await navigator.wakeLock.request("screen");else{await lock?.release();lock=null}}catch{}};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state!="idle")awake(true)});
+
+/* 唱 */
+function ui(){if(state=="idle")awake(false);const on=state=="sing"||state=="listen",busy=state=="busy";$("rec").textContent=state=="sing"?"結束並存檔":"開始唱";$("rec").disabled=busy||state=="listen";$("listen").textContent=state=="listen"?"停止試聽":"試聽伴奏";$("listen").hidden=state=="sing";$("listen").disabled=busy;$("cancel").hidden=state!="sing";$("tap").hidden=!(on&&T.lines.some(l=>l.s==1/0));
+  for(const e of $("book").querySelectorAll("button"))e.disabled=on||busy;for(const k of["sKey","sTempo"])$(k).disabled=on||busy||!!song.audio;$("remix").disabled=on||busy}
+async function start(rec){if(state!="idle")return;state="busy";awake(true);ui();build();document.querySelectorAll("audio,video").forEach(x=>x.pause());let m;
+  try{ctx??=new(self.AudioContext||webkitAudioContext)({latencyHint:"interactive"});await ctx.resume();
+    if(rec){say("請允許使用麥克風");try{m=await mic()}catch(e){state="idle";ui();say(await micHelp(e));return}}
+    say("正在準備伴奏");await new Promise(r=>setTimeout(r,30));
+    const snd=song.audio?{back:await decode(song.audio)}:arrange(SONGS.find(s=>s.id==(song.lrc!=null?song.style:song.id)),T);if(song.audio)T.dur=snd.back.duration;
+    const bg=ctx.createGain(),gg=ctx.createGain(),src=[];for(const[b,n]of[[snd.back,bg],[snd.guide,gg]])if(b){const s=ctx.createBufferSource();s.buffer=b;s.connect(n).connect(ctx.destination);src.push(s)}
+    const t0=ctx.currentTime+.35;src.forEach(s=>s.start(t0));live={t0,src,bg,gg,m,snd,rec,trace:[],env:[]};T.trace=live.trace;vol();if(m)m.on=true;state=rec?"sing":"listen";ui();
+    const hint=T.lines.some(l=>l.s==1/0)?"每唱完一句，按空白鍵或「下一句字幕」。":"";say(rec?hint+"唱完按「結束並存檔」，"+(T.free?"最長 "+clock(T.dur)+"。":"或等歌曲自己播完。"):hint+"這是試聽，不會錄音。");loop()}
+  catch(e){console.error(e);m?.stop();state="idle";ui();say("伴奏播放不出來，請重新整理頁面再試。")}}
+const vol=()=>{if(live){live.bg.gain.value=val("sBack")/100;live.gg.gain.value=val("sGuide")/100}};$("sBack").addEventListener("input",vol);$("sGuide").addEventListener("input",vol);
+const lat=()=>ctx.outputLatency||ctx.baseLatency||0;
+let raf,tm;const wave=new Float32Array(2048);
+function frame(){const L=live;if(!L)return;const t=ctx.currentTime-L.t0-lat();let level=0;
+  if(L.m){L.m.an.getFloatTimeDomainData(wave);let r=0;for(const v of wave)r+=v*v;level=Math.min(1,Math.sqrt(r/2048)*5);const k=Math.floor(t*20);if(k>=0&&L.env[k]==null){L.env[k]=level;const p=pitchOf(wave,ctx.sampleRate);if(p&&T.notes.length)L.trace.push({t:t-.05,m:p})}}
+  paint(t,{level,rec:L.rec});if(t>=T.dur)L.rec?finish():halt()}
+function loop(){cancelAnimationFrame(raf);clearInterval(tm);const f=()=>{frame();if(live)raf=requestAnimationFrame(f)};f();tm=setInterval(()=>document.hidden&&frame(),200)}
+function halt(){if(!live)return;live.src.forEach(s=>{try{s.stop()}catch{}});live.m?.stop();live=null;clearInterval(tm);state="idle";ui();build();paint(0);say("準備好了就按「開始唱」。")}
+function next(){if(!live)return;const l=T.lines.find(l=>l.s==1/0);if(!l)return;const t=ctx.currentTime-live.t0-lat(),i=T.lines.indexOf(l);if(i)T.lines[i-1].e=Math.min(T.lines[i-1].e,t);l.s=t;l.e=t+Math.max(1.5,l.x.length*.4);if(!T.lines.some(l=>l.s==1/0))$("tap").hidden=true}
+async function finish(){const L=live;if(!L)return;const end=Math.min(T.dur,Math.max(.5,ctx.currentTime-L.t0-lat()));L.src.forEach(s=>{try{s.stop()}catch{}});await new Promise(r=>setTimeout(r,120));L.m.on=false;L.m.stop();live=null;clearInterval(tm);state="busy";ui();
+  const n=L.m.parts.reduce((a,p)=>a+p.length,0);let voice=null;if(n){voice=new AudioBuffer({numberOfChannels:1,length:n,sampleRate:ctx.sampleRate});const d=voice.getChannelData(0);let o=0;for(const p of L.m.parts){d.set(p,o);o+=p.length}}
+  let peak=0;for(const v of L.env)peak=Math.max(peak,v||0);
+  take={...T,lines:T.lines.filter(l=>l.s<=end),trace:L.trace,env:Array.from(L.env,x=>x||0),end,voice,voiceAt:L.m.at==null?0:L.m.at-L.t0-lat()-.01,back:L.snd.back,guide:L.snd.guide,guideVol:val("sGuide")/100/(val("sBack")/100||1),quiet:peak<.02,name:fileName(T.title)};
+  if(val("sBack")==0)take.guideVol=0;await produce(true)}
+const fileName=t=>{const d=new Date,p=x=>String(x).padStart(2,"0");return t.replace(/[^\p{L}\p{N} _-]/gu,"").trim().replace(/ +/g,"_")+"_"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())};
+async function produce(fresh){state="busy";ui();const fmt=$("sFmt").value,files={},notes=[];if(!fresh)take.name=fileName(take.title);
+  try{say("正在混合人聲和配樂",0);await glyphs();const b=await mix(take,{voice:val("vVoice")/100,back:val("vBack")/100,echo:val("vEcho")/100,lag:val("vLag")/1000});
+    if(fmt!="mp4"){if(!self.lamejs)throw Error("lib");files.mp3=await toMp3(b,p=>say("正在製作 MP3",p));notes.push(await save(files.mp3,take.name+".mp3"))}
+    if(fmt!="mp3")try{if(!self.Mp4Muxer)throw Error("lib");files.mp4=await toMp4(b,take,opts(),p=>say("正在製作有字幕的 MP4",p));notes.push(await save(files.mp4,take.name+".mp4"))}
+      catch(e){console.error(e);if(!files.mp3){files.mp3=await toMp3(b,p=>say("改存 MP3",p));await save(files.mp3,take.name+".mp3")}notes.push("這個瀏覽器做不出 MP4，已改給 MP3；用電腦版 Chrome 或 Edge 就可以。")}
+    const rec={id:Date.now(),title:take.title,name:take.name,end:take.end,...files};takes.unshift(rec);let kept=true;try{await store.put("takes",rec)}catch{kept=false}
+    show(files);list();const ok=notes.every(x=>x=="ok"),extra=notes.filter(x=>x!="ok");say((ok?"已自動存檔："+take.name:[...new Set(extra)].join(" "))+(take.quiet?"　麥克風幾乎沒收到聲音，請檢查是不是選錯麥克風。":"")+(kept?"":"　這個瀏覽器不能保留錄音清單，請記得下載。"))}
+  catch(e){console.error(e);say(e.message=="lib"?"編碼工具沒載到，請確認網路後按「重新混音並存檔」，剛剛的錄音還在。":"存檔失敗，剛剛的錄音還在，請按「重新混音並存檔」。");$("done").hidden=false}
+  state="idle";ui();build();paint(0)}
+async function save(blob,filename){if(inClaude){saver??=await Promise.race([claude.use("downloads"),new Promise(r=>setTimeout(r,8000))]).catch(()=>null);if(!saver)return"檔案做好了，但這裡不能下載。可以先在下面播放，或改用 HTML 檔版本。";
+    try{await saver.save({filename,data:blob});return"ok"}catch(e){return e.code=="declined"?"你取消了下載，檔案還在下面，隨時可以再存。":"自動下載沒成功，請按下面的「存 MP3」或「存 MP4」。"}}
+  const a=el("a",{href:URL.createObjectURL(blob),download:filename});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return"ok"}
+const again=(b,n)=>el("button",{type:"button",className:"dark",textContent:"存 "+n.split(".").pop().toUpperCase(),async onclick(){const r=await save(b,n);if(r!="ok")say(r);else say("已存檔："+n)}});
+const phone=matchMedia("(pointer:coarse)").matches;
+const share=(b,n)=>{const f=new File([b],n,{type:b.type});return phone&&!inClaude&&navigator.canShare?.({files:[f]})?[el("button",{type:"button",className:"line",textContent:"分享 "+n.split(".").pop().toUpperCase(),onclick(){navigator.share({files:[f]}).catch(()=>{})}})]:[]};
+function show(f){urls.forEach(URL.revokeObjectURL);urls=[];const u=b=>(urls.push(URL.createObjectURL(b)),urls.at(-1));$("players").replaceChildren(f.mp4?el("video",{src:u(f.mp4),controls:true,playsInline:true}):el("audio",{src:u(f.mp3),controls:true}));$("saves").replaceChildren(...["mp3","mp4"].filter(k=>f[k]).flatMap(k=>[again(f[k],take.name+"."+k),...share(f[k],take.name+"."+k)]));$("done").hidden=false}
+function list(){$("takes").replaceChildren(...takes.map(r=>{const box=el("div"),a=el("article",{},el("p",{},el("b",{textContent:r.title}),"　"+clock(r.end)+"　"+new Date(r.id).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})),box);
+    box.append(el("button",{type:"button",className:"x",textContent:"播放",onclick(){const b=r.mp4||r.mp3,p=el(r.mp4?"video":"audio",{src:URL.createObjectURL(b),controls:true,playsInline:true});this.replaceWith(p);p.play().catch(()=>{})}}),...["mp3","mp4"].filter(k=>r[k]).map(k=>{const b=again(r[k],r.name+"."+k);b.className="x";return b}),sure("刪除",async()=>{await store.del("takes",r.id).catch(()=>{});takes=takes.filter(x=>x!=r);list()}));return a}));
+  if(!takes.length)$("takes").append(el("p",{textContent:"唱完的歌會留在這台裝置的這個瀏覽器裡，隨時可以重聽或再存一次。"}))}
+$("rec").onclick=()=>state=="sing"?finish():start(true);$("listen").onclick=()=>state=="listen"?halt():start(false);$("cancel").onclick=halt;$("tap").onclick=next;$("remix").onclick=()=>take&&produce(false);
+addEventListener("keydown",e=>{if(e.code=="Space"&&live&&!$("tap").hidden){e.preventDefault();next()}});
+addEventListener("beforeunload",e=>{if(state=="sing"||state=="busy")e.preventDefault()});
+size();choose(SONGS.find(s=>s.id==ls.get("song"))||SONGS[0]);list();
+store.all("songs").then(r=>{mine=r;book();const s=mine.find(s=>s.id==ls.get("song"));if(s)choose(s)}).catch(()=>{});store.all("takes").then(r=>{takes=[...takes,...r.reverse()];list()}).catch(()=>{});
+self.__app={get state(){return state},get T(){return T},choose,compile,arrange};
+}
+</script>
+<style>
+@media(max-width:859px){#app{display:block}#room{padding:14px 16px 24px}#stage.tall{height:auto;width:min(100%,340px)}}
+</style>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body></html>
